@@ -2,6 +2,7 @@ package mockserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -163,13 +164,7 @@ func (ms *MockServer) GinHandler() func(c *gin.Context) {
 		// 生成并发送响应
 		response := FromRule(rule)
 
-		// 设置状态码
-		if response.StatusCode == 0 {
-			response.StatusCode = http.StatusOK
-		}
-		c.Status(response.StatusCode)
-
-		// 设置响应头
+		// 设置响应头（必须在状态码设置之前）
 		for key, value := range response.ResponseHeaders {
 			c.Header(key, value)
 		}
@@ -179,9 +174,40 @@ func (ms *MockServer) GinHandler() func(c *gin.Context) {
 			time.Sleep(response.Delay)
 		}
 
+		// 设置状态码
+		if response.StatusCode == 0 {
+			response.StatusCode = http.StatusOK
+		}
+
 		// 发送响应体
 		if response.ResponseBody != nil {
-			c.JSON(response.StatusCode, response.ResponseBody)
+			// 检查是否已经设置了 Content-Type
+			contentType := c.GetHeader("Content-Type")
+			if contentType == "" {
+				// 根据响应体类型自动设置 Content-Type
+				switch response.ResponseBody.(type) {
+				case string:
+					c.Header("Content-Type", "text/plain; charset=utf-8")
+					c.String(response.StatusCode, response.ResponseBody.(string))
+				default:
+					c.JSON(response.StatusCode, response.ResponseBody)
+				}
+			} else {
+				// 如果已经设置了 Content-Type，使用 Data 方法避免覆盖
+				switch response.ResponseBody.(type) {
+				case string:
+					c.Data(response.StatusCode, contentType, []byte(response.ResponseBody.(string)))
+				default:
+					// 对于 JSON 数据，需要手动序列化
+					jsonData, err := json.Marshal(response.ResponseBody)
+					if err != nil {
+						c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to serialize response"})
+						c.Abort()
+						return
+					}
+					c.Data(response.StatusCode, contentType, jsonData)
+				}
+			}
 		} else {
 			c.Status(response.StatusCode)
 		}

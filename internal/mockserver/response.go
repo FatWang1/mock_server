@@ -31,18 +31,12 @@ func (r *Response) WriteToResponse(w http.ResponseWriter) error {
 		time.Sleep(r.Delay)
 	}
 
-	// 2. 设置状态码
-	if r.StatusCode == 0 {
-		r.StatusCode = http.StatusOK
-	}
-	w.WriteHeader(r.StatusCode)
-
-	// 3. 设置响应头
+	// 2. 设置响应头（必须在 WriteHeader 之前）
 	for key, value := range r.ResponseHeaders {
 		w.Header().Set(key, value)
 	}
 
-	// 4. 如果没有设置 Content-Type，根据响应体类型自动设置
+	// 3. 如果没有设置 Content-Type，根据响应体类型自动设置
 	if w.Header().Get("Content-Type") == "" {
 		if r.ResponseBody != nil {
 			switch r.ResponseBody.(type) {
@@ -53,6 +47,12 @@ func (r *Response) WriteToResponse(w http.ResponseWriter) error {
 			}
 		}
 	}
+
+	// 4. 设置状态码（必须在所有 Header 设置之后）
+	if r.StatusCode == 0 {
+		r.StatusCode = http.StatusOK
+	}
+	w.WriteHeader(r.StatusCode)
 
 	// 5. 写入响应体
 	if r.ResponseBody != nil {
