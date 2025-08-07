@@ -298,3 +298,91 @@ func TestMockServer_RulePriority(t *testing.T) {
 		t.Errorf("Expected body '%s', got '%s'", expectedBody, rr.Body.String())
 	}
 }
+
+func TestMockServer_ContentTypeHeaders(t *testing.T) {
+	ms := New()
+
+	// 测试自定义 Content-Type
+	ms.AddRule(&Rule{
+		Method:     "GET",
+		Path:       "/test/json",
+		StatusCode: 200,
+		ResponseHeaders: map[string]string{
+			"Content-Type": "application/json; charset=utf-8",
+			"X-Custom":     "test-value",
+		},
+		ResponseBody: map[string]interface{}{
+			"message": "JSON response",
+		},
+	})
+
+	// 测试自定义 Content-Type 为 text/plain
+	ms.AddRule(&Rule{
+		Method:     "GET",
+		Path:       "/test/text",
+		StatusCode: 200,
+		ResponseHeaders: map[string]string{
+			"Content-Type": "text/plain; charset=utf-8",
+		},
+		ResponseBody: "Plain text response",
+	})
+
+	// 测试自动设置 Content-Type
+	ms.AddRule(&Rule{
+		Method:     "GET",
+		Path:       "/test/auto",
+		StatusCode: 200,
+		ResponseBody: map[string]interface{}{
+			"message": "Auto JSON",
+		},
+	})
+
+	tests := []struct {
+		name           string
+		path           string
+		expectedCT     string
+		expectedCustom string
+	}{
+		{
+			name:           "自定义 JSON Content-Type",
+			path:           "/test/json",
+			expectedCT:     "application/json; charset=utf-8",
+			expectedCustom: "test-value",
+		},
+		{
+			name:           "自定义 text/plain Content-Type",
+			path:           "/test/text",
+			expectedCT:     "text/plain; charset=utf-8",
+			expectedCustom: "",
+		},
+		{
+			name:           "自动设置 Content-Type",
+			path:           "/test/auto",
+			expectedCT:     "application/json; charset=utf-8",
+			expectedCustom: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req, _ := http.NewRequest("GET", tt.path, nil)
+			rr := httptest.NewRecorder()
+
+			ms.Handler()(rr, req)
+
+			// 检查 Content-Type
+			contentType := rr.Header().Get("Content-Type")
+			if contentType != tt.expectedCT {
+				t.Errorf("Expected Content-Type '%s', got '%s'", tt.expectedCT, contentType)
+			}
+
+			// 检查自定义头
+			if tt.expectedCustom != "" {
+				customHeader := rr.Header().Get("X-Custom")
+				if customHeader != tt.expectedCustom {
+					t.Errorf("Expected X-Custom header '%s', got '%s'", tt.expectedCustom, customHeader)
+				}
+			}
+		})
+	}
+}
